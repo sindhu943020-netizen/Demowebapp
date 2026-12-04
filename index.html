@@ -1,58 +1,852 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="hi">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MedShield AI</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#2563eb">
+    <title>Mines Game - User Panel</title>
+    <script src="https://www.gstatic.com/firebasejs/7.20.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/7.20.0/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/7.20.0/firebase-database.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        /* General Styles */
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap');
+        :root {
+            --primary-color: #6a11cb; --secondary-color: #2575fc;
+            --background-color: #121212; --text-color: #ffffff;
+            --box-bg-color: rgba(30, 30, 30, 0.7); --input-bg: #2a2a2a;
+            --purple-box: #7c4dff; --success-color: #2ed573; --danger-color: #ff4757;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Poppins', sans-serif; background-color: var(--background-color);
+            color: var(--text-color); margin: 0; padding: 0; overflow-x: hidden;
+            background: #0f0c29;
+            background: -webkit-linear-gradient(to right, #24243e, #302b63, #0f0c29);
+            background: linear-gradient(to right, #24243e, #302b63, #0f0c29);
+            background-attachment: fixed;
+        }
+        .screen { display: none; }
+        .screen.active { display: block; animation: fadeInScreen 0.5s ease-in-out; }
+        @keyframes fadeInScreen { from { opacity: 0; } to { opacity: 1; } }
+
+        /* Auth Screen Styles */
+        .auth-container {
+            min-height: 100vh; display: flex; flex-direction: column;
+            justify-content: center; align-items: center; padding: 20px;
+            perspective: 1000px;
+        }
+        .bomb-animation-container { text-align: center; }
+        .bomb-animation { font-size: 100px; animation: bomb-blast 1.5s forwards; display: inline-block; }
+        @keyframes bomb-blast {
+            0% { transform: scale(0.5); opacity: 1; }
+            50% { transform: scale(2); opacity: 1; text-shadow: 0 0 20px #ffdd00; }
+            100% { transform: scale(8); opacity: 0; }
+        }
+        .auth-box {
+            background-color: var(--box-bg-color); backdrop-filter: blur(10px);
+            padding: 30px; border-radius: 20px; box-shadow: 0 10px 40px rgba(0,0,0,0.7);
+            width: 100%; max-width: 400px; text-align: center;
+            animation: emerge 0.8s ease-out forwards; opacity: 0;
+            transform: scale(0.8) rotateY(15deg);
+        }
+        @keyframes emerge { to { opacity: 1; transform: scale(1) rotateY(0deg); } }
+        .auth-box h2 { margin-bottom: 25px; color: var(--text-color); font-weight: 600; }
+        .input-group { position: relative; margin-bottom: 20px; }
+        .input-group input {
+            width: 100%; padding: 15px; background: var(--input-bg);
+            border: 1px solid #444; border-radius: 10px; color: var(--text-color);
+            font-size: 16px; transition: border-color 0.3s, box-shadow 0.3s;
+        }
+        .input-group input:focus {
+            outline: none; border-color: var(--secondary-color);
+            box-shadow: 0 0 10px var(--secondary-color);
+        }
+        .auth-button {
+            width: 100%; padding: 15px;
+            background: linear-gradient(45deg, var(--primary-color), var(--secondary-color));
+            border: none; border-radius: 10px; color: white;
+            font-size: 18px; font-weight: 600; cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .auth-button:hover { transform: translateY(-3px); box-shadow: 0 5px 15px rgba(37, 117, 252, 0.4); }
+        .switch-auth, .help-link { margin-top: 20px; font-size: 14px; }
+        .switch-auth a { color: var(--secondary-color); text-decoration: none; font-weight: 600; }
+        .help-link a { color: #aaa; }
+
+        /* Popup Styles */
+        .popup-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7); backdrop-filter: blur(5px);
+            display: flex; justify-content: center; align-items: center;
+            z-index: 1000; display: none;
+        }
+        .popup-menu {
+            background: var(--box-bg-color); padding: 30px; border-radius: 15px;
+            text-align: center; box-shadow: 0 5px 25px rgba(0,0,0,0.5);
+            animation: slideIn 0.4s; min-width: 300px; max-width: 90%;
+        }
+        .popup-menu h3 { margin-top: 0; color: var(--secondary-color); font-size: 22px;}
+        .popup-menu p { margin-bottom: 25px; font-size: 16px; }
+        .popup-button {
+            padding: 10px 30px; background: var(--secondary-color); border: none;
+            border-radius: 8px; color: white; cursor: pointer;
+            font-size: 16px; font-weight: 600;
+        }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideIn { from { transform: translateY(-50px) scale(0.9); opacity: 0; } to { transform: translateY(0) scale(1); opacity: 1; } }
+
+        /* Main App Styles */
+        #main-app-screen { padding-bottom: 80px; }
+        .content-screen { display: none; animation: fadeInScreen 0.4s; }
+        .active-content { display: block; }
+        .main-app-content { padding: 20px; }
+        .balance-box { background: var(--box-bg-color); backdrop-filter: blur(10px); padding: 25px; border-radius: 20px; text-align: center; margin-bottom: 20px; }
+        .balance-box h3 { margin: 0 0 10px 0; color: #aaa; font-weight: 400; }
+        .balance-box .amount { font-size: 36px; font-weight: 700; color: var(--text-color); }
+        .game-control-box { background: var(--box-bg-color); padding: 20px; border-radius: 20px; margin-bottom: 20px; }
+        .control-row { display: flex; align-items: center; margin-bottom: 15px; }
+        .control-row .label { background-color: var(--purple-box); padding: 10px 15px; border-radius: 10px; margin-right: 10px; }
+        .control-row .value { font-size: 18px; font-weight: 600; }
+        .control-row input, .control-row select { flex-grow: 1; padding: 12px; background: var(--input-bg); border: 1px solid #444; border-radius: 10px; color: var(--text-color); font-size: 16px; }
+        .game-info { display: flex; justify-content: space-around; background: var(--box-bg-color); padding: 15px; border-radius: 15px; margin-bottom: 20px; text-align: center; flex-wrap: wrap; }
+        .info-item { padding: 0 10px; }
+        .info-item h4 { margin: 0 0 5px; color: #aaa; font-size: 14px; }
+        .info-item p { margin: 0; font-size: 16px; font-weight: 600; }
+        #periodNumberDisplay { font-size: 12px; word-break: break-all; }
+        .game-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; perspective: 800px; }
+        .grid-box { aspect-ratio: 1 / 1; background-color: var(--purple-box); border-radius: 10px; cursor: pointer; transition: transform 0.6s, box-shadow 0.3s; transform-style: preserve-3d; }
+        .grid-box.flipped { transform: rotateY(180deg); cursor: default; }
+        .grid-box.no-click { pointer-events: none; }
+        .grid-box .face { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; border-radius: 10px; display: flex; justify-content: center; align-items: center; font-size: 28px; }
+        .grid-box .back { transform: rotateY(180deg); background-color: #333; }
+        .cashout-btn { width: 100%; padding: 15px; margin-top: 20px; background: var(--success-color); font-size: 18px; }
+
+        /* Navigation Bar */
+        .nav-bar { position: fixed; bottom: 0; left: 0; width: 100%; background: var(--box-bg-color); backdrop-filter: blur(10px); display: flex; justify-content: space-around; align-items: center; padding: 10px 0; box-shadow: 0 -5px 15px rgba(0,0,0,0.3); border-top-left-radius: 20px; border-top-right-radius: 20px; z-index: 100; }
+        .nav-btn { background: none; border: none; color: #888; cursor: pointer; text-align: center; transition: color 0.3s, transform 0.3s; padding: 5px; }
+        .nav-btn.active { color: var(--text-color); transform: scale(1.1); }
+        .nav-btn-promo { background: linear-gradient(45deg, var(--primary-color), var(--secondary-color)); width: 60px; height: 60px; border-radius: 50%; color: white; transform: translateY(-30px); border: 5px solid #1a1835; display: flex; justify-content: center; align-items: center; font-size: 24px;}
+        .nav-btn-promo.active { box-shadow: 0 0 15px var(--secondary-color); }
+        
+        /* Profile & Other Screens */
+        .page { animation: fadeInScreen 0.4s; }
+        .profile-header { text-align: center; margin-bottom: 20px; }
+        .profile-pic-container { position: relative; width: 120px; height: 120px; margin: 0 auto 15px; }
+        .profile-pic { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 4px solid var(--secondary-color); background-color: #444; }
+        .profile-pic-edit { position: absolute; bottom: 5px; right: 5px; background: #fff; color: #333; border-radius: 50%; width: 30px; height: 30px; display: flex; justify-content: center; align-items: center; cursor: pointer; }
+        .profile-stats { display: flex; justify-content: space-around; background: var(--box-bg-color); padding: 15px; border-radius: 15px; margin-bottom: 20px; }
+        .profile-actions .action-btn { display: block; width: 100%; text-align: left; padding: 15px; background: var(--box-bg-color); border: none; border-radius: 10px; color: var(--text-color); font-size: 16px; margin-bottom: 10px; cursor: pointer; transition: background-color 0.3s; }
+        .profile-actions .action-btn:hover { background-color: #3a3a3a; }
+        .page h2 { text-align: center; color: var(--secondary-color); margin-bottom: 20px; }
+        .form-section { background: var(--box-bg-color); padding: 20px; border-radius: 15px; margin-bottom: 20px; }
+        .form-section input, .form-section select { width: 100%; margin-bottom: 10px; }
+        .back-btn { 
+            background: none; border: none; color: var(--secondary-color); 
+            font-size: 16px; cursor: pointer; margin-bottom: 20px; 
+            margin-top: 25px;
+        }
+        .withdrawal-tabs { display: flex; margin-bottom: 20px; border-bottom: 1px solid #444; }
+        .tab-btn { flex: 1; padding: 15px; background: none; border: none; color: #888; font-size: 16px; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.3s; }
+        .tab-btn.active { color: var(--secondary-color); border-bottom-color: var(--secondary-color); }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        /* Shutdown Overlay (New) */
+        #shutdown-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            backdrop-filter: blur(5px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 20000;
+            color: white;
+            font-size: 28px;
+            text-align: center;
+            flex-direction: column;
+            padding: 20px;
+        }
+        #shutdown-overlay div {
+            background: #ff4757;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 0 30px #ff4757;
+        }
+    </style>
 </head>
-<body class="bg-gray-100 font-sans">
+<body>
 
-    <nav class="bg-blue-600 p-4 text-white shadow-lg">
-        <h1 class="text-xl font-bold">MedShield AI Scanner</h1>
-    </nav>
-
-    <div class="p-6 max-w-md mx-auto">
-        <div class="bg-white p-6 rounded-2xl shadow-md text-center">
-            <img src="logo.png" alt="App Logo" class="w-20 h-20 mx-auto mb-4 rounded-xl">
-            <h2 class="text-2xl font-bold text-gray-800">Welcome to MedShield</h2>
-            <p class="text-gray-500 mt-2">Track inventory and expiry with AI.</p>
-            
-            <button id="installBtn" class="mt-6 bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-full shadow-lg transition hidden">
-                Download & Install App
-            </button>
+    <!-- Shutdown Overlay (always on top) -->
+    <div id="shutdown-overlay">
+        <div>
+            ⚠️ सिस्टम बंद है<br>
+            <span style="font-size: 20px;">कृपया बाद में प्रयास करें</span>
         </div>
     </div>
 
-    <script>
-        // 1. Service Worker Register (Zaroori for PWA)
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('sw.js')
-            .then(() => console.log("Service Worker Active"));
+    <div id="popup-container" class="popup-overlay">
+        <div class="popup-menu">
+            <h3 id="popup-title">Notification</h3>
+            <p id="popup-message">This is a message.</p>
+            <button id="popup-ok-btn" class="popup-button">Okay</button>
+        </div>
+    </div>
+    <div id="profile-pic-popup" class="popup-overlay">
+        <div class="popup-menu">
+            <h3>Select a Profile Picture</h3>
+            <div style="display:flex; flex-wrap: wrap; gap: 15px; margin: 20px 0; justify-content: center;">
+                <img src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEh4criLmJWr9Xpm6cf4_2T5CjSZ1Z4TJmKbpoY5mKHtbWPQxV77177P9aSMoppo0luw1xyb63PyOvXJGytbUsg5z_DU6yAan44Oq6ZV9uaSgr_Fimdy7CMetZpgexQbGPbg5KV7YO-G4VUvNS-oyuBzKJNsEysBw4UPIuhzen6pUQtHHthmLRnz635QTwI/s661/1000120049.png" class="profile-choice" style="width:80px; height:80px; border-radius:50%; cursor:pointer;">
+                <img src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgJURKFRqIfHgUnol5NzIRFiL5w3dY3ocJbjTqzBUIeN8UNvHpiI2Zia9LxXqOwhEWzDPFGYSvl-ecOfPe3jvVvRLy35EWHvFPhBpzbemGi7kPskT4Jo57SQmc1jcAi9pKHazKUyC0pGsVvbQAckjp6-LbiV9yFJuU1v-v9PbkKQUtOCrlsYyRHwqrCZ9Y/s557/1000120048.png" class="profile-choice" style="width:80px; height:80px; border-radius:50%; cursor:pointer;">
+                <img src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgkB3zYvdgfuRNA92-l_dGnBX4remTH97m0FNudIJR471GpUzSkP-0nz5ZwtCDx5y-hjjciSE3PZVnF1kvoFWYNL8j8RdJ2z_ivA51IDkq4Gb6G62Ehs_U5q-eNz74Fm66O5flPnq5zjmqSDt2roCfWE7W5lhfFoM31dOBOp_FynSF-CTu4GJbmpqx_0N4/s396/1000120051.png" class="profile-choice" style="width:80px; height:80px; border-radius:50%; cursor:pointer;">
+                <img src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEjRyGOJvFrFEEGq3O3mNqUTJxZ_RdfPKf3i8v4cEoSTC6jhpVqyGZYFhmSGBDmpyXZcPQWT0LpXMQHtNJ4WWochlodu1LOrKuv4zLbJmxyJLsR4QOvVuMUkYqWV3KOOqar9OWc6pmqxMSnhmxuEYH3KtJRSBsNUCO44WJYE3o-cXwxiYraa1lPIncJzIdU/s706/1000120050.png" class="profile-choice" style="width:80px; height:80px; border-radius:50%; cursor:pointer;">
+            </div>
+            <button class="popup-button" onclick="document.getElementById('profile-pic-popup').style.display='none'">Close</button>
+        </div>
+    </div>
+
+    <div id="terms-popup" class="popup-overlay">
+        <div class="popup-menu" style="text-align: left; max-width: 400px;">
+            <h3>Terms & Conditions</h3>
+            <div style="max-height: 300px; overflow-y: auto; font-size: 13px; margin-bottom: 20px; line-height: 1.5; color: #ddd;">
+                <p>By proceeding to deposit funds within this application, you confirm that you are doing so entirely of your own free will. We do not force, encourage, or pressure any user to deposit money in any manner. This activity involves a high level of risk, and you fully understand that there is a strong possibility of losing most or all of the money deposited. Therefore, if you are not prepared to accept this risk, you are strongly advised not to make any deposit.</p>
+                <p>We hold no responsibility or liability for any financial loss incurred while using this application. All deposits are non-refundable under any circumstances. If you lose money after depositing, no refund, compensation, or recovery will be provided. You acknowledge that you are making decisions independently, with full awareness and sound judgement.</p>
+                <p>If you wish to participate, you must carefully read, understand, and accept these Terms & Conditions before making any deposit. Acceptance of these terms confirms your full consent and responsibility.</p>
+            </div>
+            <button id="close-terms-btn" class="popup-button" style="width:100%">Cancel</button>
+        </div>
+    </div>
+
+    <div id="deposit-qr-popup" class="popup-overlay">
+        <div class="popup-menu">
+            <h3>Scan & Pay</h3>
+            <div id="dynamic-qr-container" style="margin: 15px 0; background: white; padding: 10px; border-radius: 10px; display: inline-block;"></div>
+            <p id="deposit-timer" style="font-size: 24px; font-weight: bold; color: var(--danger-color); margin: 10px 0;">03:00</p>
+            <p style="font-size: 12px; margin-bottom: 15px;">Please pay exactly the amount you entered.</p>
+            <button id="submit-deposit-payment-btn" class="popup-button" style="width: 100%; background-color: var(--success-color); margin-bottom: 10px;">Submit</button>
+            <button class="popup-button" style="width: 100%; background-color: #555;" onclick="closeDepositPopup()">Cancel</button>
+        </div>
+    </div>
+
+    <div id="auth-screen" class="screen">
+        <div id="signup-page" class="auth-container">
+            <div class="bomb-animation-container"><div class="bomb-animation">💣</div></div>
+            <div class="auth-box" style="display: none;">
+                <h2>Create Account</h2>
+                <div class="input-group"><input type="text" id="signup-username" placeholder="Username"></div>
+                <div class="input-group"><input type="email" id="signup-email" placeholder="Email"></div>
+                <div class="input-group"><input type="password" id="signup-password" placeholder="Password"></div>
+                <div class="input-group"><input type="password" id="signup-confirm-password" placeholder="Confirm Password"></div>
+                <button id="create-account-btn" class="auth-button">Create Account</button>
+                <div class="switch-auth">You have already an account? <a href="#" id="goto-login">Login</a></div>
+                <div class="help-link"><a href="https://t.me/" target="_blank">Help</a></div>
+            </div>
+        </div>
+        <div id="login-page" class="auth-container" style="display: none;">
+            <div class="bomb-animation-container"><div class="bomb-animation">💣</div></div>
+            <div class="auth-box" style="display: none;">
+                <h2>Login</h2>
+                <div class="input-group"><input type="email" id="login-email" placeholder="Email"></div>
+                <div class="input-group"><input type="password" id="login-password" placeholder="Password"></div>
+                <button id="login-btn" class="auth-button">Login</button>
+                <div class="switch-auth">You have no account? <a href="#" id="goto-signup">Sign Up</a></div>
+                <div class="help-link"><a href="https://t.me/l" target="_blank">Help</a></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="main-app-screen" class="screen">
+        <div class="main-app-content">
+            <div id="home-content" class="content-screen">
+                <div class="balance-box">
+                    <h3>Total Balance</h3>
+                    <p class="amount" id="total-balance-display">₹0.00</p>
+                </div>
+                <div class="game-control-box">
+                    <div class="control-row"><span class="label">🟣</span><span> = </span><span class="value" id="multiplier-display">0.10x</span></div>
+                    <div class="control-row"><input type="number" id="bet-amount" placeholder="Bet Amount" value="0"></div>
+                    <div class="control-row">
+                         <select id="bomb-selection">
+                            <option value="3" data-multiplier="0.10">3💣</option>
+                            <option value="5" data-multiplier="0.20">5💣</option>
+                            <option value="10" data-multiplier="0.40">10💣</option>
+                        </select>
+                    </div>
+                    <button id="start-game-btn" class="auth-button">Start Game</button>
+                </div>
+            </div>
+
+            <div id="game-grid-content" class="content-screen">
+                <div class="game-info">
+                    <div class="info-item"><h4>Bet</h4><p id="game-bet-amount">₹0</p></div>
+                    <div class="info-item"><h4>Bombs</h4><p id="game-bomb-count">3💣</p></div>
+                    <div class="info-item"><h4>Profit</h4><p id="game-profit">₹0</p></div>
+                </div>
+                <div class="game-info"><div class="info-item"><h4>Period</h4><p id="periodNumberDisplay">N/A</p></div></div>
+                <div class="game-grid" id="game-grid-container"></div>
+                <button id="cashout-btn" class="auth-button cashout-btn">Cash Out 💸</button>
+            </div>
+            
+            <div id="promotion-content" class="content-screen">
+                <div class="page">
+                    <h2>Promotion</h2>
+                    <div class="form-section" style="text-align:center; background: linear-gradient(45deg, var(--primary-color), var(--secondary-color));"><h3 style="font-size: 24px; margin:0;">1 Refer = 🪙50</h3></div>
+                    <div class="form-section"><h3>Referral Bonus Program! 🤑</h3><p>• When a user makes a deposit in our app, you get a ₹50 bonus! 💰<br>• This bonus is credited if the user uses your referral code during their deposit. 📲<br>• It's a great way to earn by inviting new users! 🎉</p></div>
+                    <div class="form-section"><h3>Your Referral Code</h3><input type="text" id="referral-code-display" readonly style="text-align:center; font-weight:bold; font-size:18px;"><button id="copy-referral-btn" class="auth-button" style="margin-top:15px;">Copy Code</button></div>
+                </div>
+            </div>
+            
+            <div id="profile-content" class="content-screen">
+                <div id="profile-main-page" class="page active-profile-page">
+                    <div class="profile-header">
+                        <div class="profile-pic-container"><img src="https://i.ibb.co/yWcCHc7/user-placeholder.png" alt="Profile" id="profile-pic-display" class="profile-pic"><div class="profile-pic-edit" id="edit-profile-pic-btn">✏️</div></div>
+                        <h3 id="profile-username-display">Username</h3>
+                        <p id="profile-email-display">user@example.com</p>
+                    </div>
+                    <div class="profile-stats">
+                        <div class="stat-item"><h4>🪙 Ref Coins</h4><p id="referral-coin-display">0</p></div>
+                        <div class="stat-item"><h4>Total Earning</h4><p id="total-earning-display">₹0.00</p></div>
+                    </div>
+                    <div class="profile-actions">
+                        <button class="action-btn" data-page="edit-profile-page">Edit Profile</button>
+                        <button class="action-btn" data-page="deposit-page">Deposit</button>
+                        <button class="action-btn" data-page="withdrawal-page">Withdrawal</button>
+                        <button id="logout-btn" class="action-btn" style="color:var(--danger-color);">Logout</button>
+                    </div>
+                </div>
+                <div id="edit-profile-page" class="page profile-sub-page" style="display:none;">
+                    <button class="back-btn">← Back</button><h2>Edit Profile</h2>
+                    <div class="form-section"><h3>Your Info</h3><input type="email" id="edit-email" readonly><input type="text" id="edit-username"><button id="save-username-btn" class="auth-button">Save Username</button></div>
+                    <div class="form-section"><h3>Change Password</h3><input type="password" id="current-password" placeholder="Current Password"><input type="password" id="new-password" placeholder="New Password"><input type="password" id="confirm-new-password" placeholder="Confirm New Password"><button id="change-password-btn" class="auth-button">Change Password</button></div>
+                </div>
+                <div id="deposit-page" class="page profile-sub-page" style="display:none;">
+                    <button class="back-btn">← Back</button><h2>Deposit</h2>
+                    
+                    <div class="form-section"><input type="number" id="deposit-amount" placeholder="Enter Amount (Min ₹200)"><input type="text" id="deposit-upi" placeholder="Enter UPI ID"></div>
+                    
+                    <div class="form-section">
+                        <h4>Deposit Bonus! ✨</h4>
+                        <p style="font-size: 13px; color: #ddd; margin-bottom: 10px;">Valid referral code dalne par aapko ₹500 ka extra deposit bonus milega (admin ke approve karne ke baad)! 💰</p>
+                        <input type="text" id="deposit-referral" placeholder="Enter Referral Code (Optional)">
+                    </div>
+                    
+                    <div class="form-section" style="display: flex; align-items: center; gap: 10px;">
+                        <input type="checkbox" id="terms-checkbox" style="width: 20px; height: 20px; margin: 0; cursor: pointer;">
+                        <label for="terms-checkbox" style="font-size: 14px;">Accept <span id="open-terms-link" style="color: var(--secondary-color); cursor: pointer; text-decoration: underline;">Terms & Conditions</span></label>
+                    </div>
+
+                    <button id="request-deposit-btn" class="auth-button">Request Deposit</button>
+                </div>
+                <div id="withdrawal-page" class="page profile-sub-page" style="display:none;">
+                    <button class="back-btn">← Back</button><h2>Withdrawal</h2>
+                    <div class="withdrawal-tabs"><button class="tab-btn active" data-tab="withdraw-tab">Withdraw</button><button class="tab-btn" data-tab="history-tab">History</button></div>
+                    <div id="withdraw-tab" class="tab-content active"><div class="form-section"><select id="withdraw-source"><option value="balance">Total Balance</option><option value="referral">Referral Coin 🪙</option></select></div><div class="form-section" id="withdraw-info"><p>Minimum withdrawal: ₹500</p></div><div class="form-section"><input type="number" id="withdraw-amount" placeholder="Amount"><input type="text" id="withdraw-upi" placeholder="Enter UPI ID"></div><button id="request-withdrawal-btn" class="auth-button">Request Withdrawal</button></div>
+                    <div id="history-tab" class="tab-content"><div id="withdrawal-history-list" class="form-section">Loading history...</div></div>
+                </div>
+            </div>
+        </div>
+        
+        <nav class="nav-bar">
+            <button class="nav-btn active" data-content="home-content">🏠<br>Home</button>
+            <button class="nav-btn nav-btn-promo" data-content="promotion-content">💰</button>
+            <button class="nav-btn" data-content="profile-content">👤<br>Profile</button>
+        </nav>
+    </div>
+
+<script>
+// =================== SCRIPT START ===================
+const firebaseConfig = {
+    apiKey: "AIzaSyDdnduwcFqo42cZ_bVNiXjpYEanSiWbI4Y",
+    authDomain: "big-tournament-b41eb.firebaseapp.com",
+    databaseURL: "https://big-tournament-b41eb-default-rtdb.firebaseio.com",
+    projectId: "big-tournament-b41eb",
+    storageBucket: "big-tournament-b41eb.firebasestorage.app",
+    messagingSenderId: "71300285000",
+    appId: "1:71300285000:web:4e32316e5d4956e2dc8e7d",
+    measurementId: "G-7FXLCM8HDW"
+};
+
+// Initialize Firebase
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.database();
+
+document.addEventListener('DOMContentLoaded', () => {
+    // === SHUTDOWN OVERLAY LISTENER ===
+    const shutdownOverlay = document.getElementById('shutdown-overlay');
+    db.ref('admin/shutdown').on('value', snapshot => {
+        const isShutdown = snapshot.val() === true;
+        shutdownOverlay.style.display = isShutdown ? 'flex' : 'none';
+    });
+
+    // === GLOBAL VARIABLES & STATE ===
+    let currentUser = null;
+    let userData = null;
+    let currentGame = { isActive: false, bet: 0, profit: 0, bombs: [], opened: [], period: null };
+
+    // === DOM ELEMENTS ===
+    const screens = {
+        auth: document.getElementById('auth-screen'),
+        app: document.getElementById('main-app-screen')
+    };
+    const popups = {
+        main: document.getElementById('popup-container'),
+        profilePic: document.getElementById('profile-pic-popup'),
+        terms: document.getElementById('terms-popup') 
+    };
+
+    // === HELPER FUNCTIONS ===
+    const showPopup = (title, message, onOk = null) => {
+        popups.main.querySelector('#popup-title').textContent = title;
+        popups.main.querySelector('#popup-message').textContent = message;
+        popups.main.style.display = 'flex';
+        popups.main.querySelector('#popup-ok-btn').onclick = () => {
+            popups.main.style.display = 'none';
+            if (onOk) onOk();
+        };
+    };
+
+    const speak = (text) => {
+        if ('speechSynthesis' in window) {
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'hi-IN';
+            window.speechSynthesis.speak(utterance);
+        }
+    };
+
+    const showScreen = (screenId) => {
+        Object.values(screens).forEach(s => s.classList.remove('active'));
+        screens[screenId].classList.add('active');
+    };
+
+    const showContent = (contentId) => {
+        document.querySelectorAll('.content-screen').forEach(c => c.style.display = 'none');
+        document.getElementById(contentId).style.display = 'block';
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        const activeBtn = document.querySelector(`.nav-btn[data-content="${contentId}"]`);
+        if (activeBtn) activeBtn.classList.add('active');
+    };
+    
+    const showProfilePage = (pageId) => {
+        document.querySelectorAll('.profile-sub-page, #profile-main-page').forEach(p => p.style.display = 'none');
+        document.getElementById(pageId).style.display = 'block';
+    };
+
+    // === UI UPDATE FUNCTION ===
+    const updateUI = () => {
+        if (!userData) return;
+        document.getElementById('total-balance-display').textContent = `₹${userData.totalBalance.toFixed(2)}`;
+        document.getElementById('profile-username-display').textContent = userData.username;
+        document.getElementById('profile-email-display').textContent = userData.email;
+        document.getElementById('edit-email').value = userData.email;
+        document.getElementById('edit-username').value = userData.username;
+        document.getElementById('referral-coin-display').textContent = userData.referralCoin;
+        document.getElementById('total-earning-display').textContent = `₹${(userData.totalEarnings || 0).toFixed(2)}`;
+        document.getElementById('referral-code-display').value = userData.referralCode;
+        document.getElementById('profile-pic-display').src = userData.profileImageUrl;
+    };
+    
+    // === FIREBASE AUTHENTICATION LISTENER (MAIN CONTROLLER) ===
+    auth.onAuthStateChanged(user => {
+        if (user) {
+            currentUser = user;
+            db.ref('users/' + user.uid).on('value', snapshot => {
+                userData = snapshot.val();
+                if (!userData) return;
+                if (userData.hasDeposited === undefined) {
+                    userData.hasDeposited = false;
+                }
+                if (userData.isBanned) {
+                    showPopup('Account Banned', 'Your account has been banned.', () => auth.signOut());
+                    return;
+                }
+                showScreen('app');
+                showContent('home-content');
+                updateUI();
+            });
+        } else {
+            currentUser = null;
+            userData = null;
+            showScreen('auth');
+            showAuthPage('signup-page');
+        }
+    });
+
+    // === AUTHENTICATION PAGES LOGIC ===
+    const showAuthPage = (pageId) => {
+        document.querySelectorAll('.auth-container').forEach(p => p.style.display = 'none');
+        const page = document.getElementById(pageId);
+        page.style.display = 'flex';
+        const bombContainer = page.querySelector('.bomb-animation-container');
+        const authBox = page.querySelector('.auth-box');
+        bombContainer.style.display = 'block';
+        authBox.style.display = 'none';
+        authBox.style.animation = 'none';
+        setTimeout(() => {
+            bombContainer.style.display = 'none';
+            authBox.style.display = 'block';
+            void authBox.offsetWidth;
+            authBox.style.animation = 'emerge 0.8s ease-out forwards';
+        }, 2000);
+    };
+    document.getElementById('goto-login').addEventListener('click', e => { e.preventDefault(); showAuthPage('login-page'); });
+    document.getElementById('goto-signup').addEventListener('click', e => { e.preventDefault(); showAuthPage('signup-page'); });
+    ['signup-username', 'signup-email', 'signup-password', 'signup-confirm-password'].forEach(id => {
+        const el = document.getElementById(id);
+        const messages = {
+            'signup-username': 'आपको अपना नाम इसमें डालना है',
+            'signup-email': 'आपको अपना इसमें ईमेल आईडी डालना है',
+            'signup-password': 'आपको इसमें एक पासवर्ड डालना है अपने मन से जो आपको हमेशा याद रहे',
+            'signup-confirm-password': 'जो पासवर्ड आप ऊपर डाले हो वही पासवर्ड इसमें भी डालो'
+        };
+        el.addEventListener('focus', () => speak(messages[id]));
+    });
+
+    document.getElementById('create-account-btn').addEventListener('click', () => {
+        const username = document.getElementById('signup-username').value.trim();
+        const email = document.getElementById('signup-email').value.trim();
+        const password = document.getElementById('signup-password').value;
+        const confirmPassword = document.getElementById('signup-confirm-password').value;
+        if (!username || !email || !password) return showPopup('Error', 'Please fill all fields.');
+        if (password !== confirmPassword) return showPopup('Error', 'Passwords do not match.');
+
+        auth.createUserWithEmailAndPassword(email, password).then(cred => {
+            const refCode = 'REF' + Date.now().toString().slice(-6);
+            const newUser = {
+                username, email, totalBalance: 0, referralCoin: 0, totalEarnings: 0,
+                referralCode: refCode, profileImageUrl: 'https://i.ibb.co/yWcCHc7/user-placeholder.png',
+                isBanned: false, isStarred: false, hasDeposited: false, 
+                createdAt: firebase.database.ServerValue.TIMESTAMP
+            };
+            db.ref('users/' + cred.user.uid).set(newUser);
+            db.ref('referralCodes/' + refCode).set({ userId: cred.user.uid });
+            confetti({ particleCount: 200, spread: 90, origin: { y: 0.6 } });
+            showPopup('Success!', 'Your account created successful.');
+        }).catch(err => showPopup('Sign Up Failed', err.message));
+    });
+
+    document.getElementById('login-btn').addEventListener('click', () => {
+        const email = document.getElementById('login-email').value.trim();
+        const password = document.getElementById('login-password').value;
+        if (!email || !password) return showPopup('Error', 'Please enter email and password.');
+        auth.signInWithEmailAndPassword(email, password).then(() => {
+            confetti();
+            showPopup('Welcome Back!', 'Successful login.');
+        }).catch(err => showPopup('Login Failed', err.message));
+    });
+
+    // === NAVIGATION LOGIC ===
+    document.querySelector('.nav-bar').addEventListener('click', e => {
+        const btn = e.target.closest('.nav-btn');
+        if (btn) {
+            showContent(btn.dataset.content);
+        }
+    });
+
+    // === MINES GAME LOGIC ===
+    const bombSelection = document.getElementById('bomb-selection');
+    bombSelection.addEventListener('change', () => {
+        const selectedOption = bombSelection.options[bombSelection.selectedIndex];
+        document.getElementById('multiplier-display').textContent = selectedOption.dataset.multiplier + 'x';
+    });
+
+    document.getElementById('start-game-btn').addEventListener('click', () => {
+        const betAmount = Number(document.getElementById('bet-amount').value);
+        if (betAmount < 0) return showPopup('Error', 'Bet amount cannot be negative.');
+        if (betAmount > 0 && betAmount > userData.totalBalance) {
+            return showPopup('Error', 'Insufficient balance.');
+        }
+        
+        const bombCount = Number(bombSelection.value);
+        
+        let periodNumber = Date.now().toString(); 
+        
+        if (userData.hasDeposited && userData.isStarred !== true) {
+             periodNumber = (Math.floor(Math.random() * (9999999999999 - 1000000000000 + 1)) + 1000000000000).toString();
         }
 
-        // 2. Install Button Logic
-        let deferredPrompt;
-        const installBtn = document.getElementById('installBtn');
+        let bombLocations = [];
+        while (bombLocations.length < bombCount) {
+            let r = Math.floor(Math.random() * 25);
+            if (bombLocations.indexOf(r) === -1) bombLocations.push(r);
+        }
 
-        window.addEventListener('beforeinstallprompt', (e) => {
-            e.preventDefault();
-            deferredPrompt = e;
-            installBtn.classList.remove('hidden'); // Button tabhi dikhega jab browser install allow karega
-        });
+        currentGame = {
+            isActive: true, bet: betAmount, profit: 0,
+            bombs: bombLocations, opened: [], period: periodNumber
+        };
+        
+        if (betAmount > 0) {
+            db.ref('users/' + currentUser.uid).update({ totalBalance: userData.totalBalance - betAmount });
+        }
+        db.ref(`games/${currentUser.uid}/${periodNumber}`).set({ betAmount, bombCount, bombLocations, timestamp: firebase.database.ServerValue.TIMESTAMP });
 
-        installBtn.addEventListener('click', async () => {
-            if (deferredPrompt) {
-                deferredPrompt.prompt();
-                const { outcome } = await deferredPrompt.userChoice;
-                if (outcome === 'accepted') {
-                    installBtn.classList.add('hidden');
-                }
-                deferredPrompt = null;
+        document.getElementById('game-bet-amount').textContent = `₹${betAmount}`;
+        document.getElementById('game-bomb-count').textContent = `${bombCount}💣`;
+        document.getElementById('periodNumberDisplay').textContent = periodNumber;
+        document.getElementById('game-profit').textContent = `₹0.00`;
+        
+        const gridContainer = document.getElementById('game-grid-container');
+        gridContainer.innerHTML = '';
+        for (let i = 0; i < 25; i++) {
+            const box = document.createElement('div');
+            box.className = 'grid-box';
+            box.dataset.index = i;
+            box.innerHTML = `<div class="face front"></div><div class="face back">${bombLocations.includes(i) ? '💣' : '⭐'}</div>`;
+            box.addEventListener('click', () => handleGridClick(i));
+            gridContainer.appendChild(box);
+        }
+        showContent('game-grid-content');
+    });
+    
+    const handleGridClick = (index) => {
+        if (!currentGame.isActive || currentGame.opened.includes(index)) return;
+        
+        const box = document.querySelector(`.grid-box[data-index='${index}']`);
+        box.classList.add('flipped');
+        currentGame.opened.push(index);
+
+        if (currentGame.bombs.includes(index)) {
+            currentGame.isActive = false;
+            document.querySelectorAll('.grid-box').forEach(b => {
+                b.classList.add('flipped', 'no-click');
+                if (currentGame.bombs.includes(Number(b.dataset.index))) b.querySelector('.back').style.backgroundColor = 'var(--danger-color)';
+            });
+            showPopup('BOOM! 💥', `You lost ₹${currentGame.bet}`, () => showContent('home-content'));
+        } else {
+            if(currentGame.bet > 0) {
+                const multiplier = Number(bombSelection.options[bombSelection.selectedIndex].dataset.multiplier);
+                currentGame.profit += currentGame.bet * multiplier;
+                document.getElementById('game-profit').textContent = `₹${currentGame.profit.toFixed(2)}`;
             }
+        }
+    };
+    
+    document.getElementById('cashout-btn').addEventListener('click', () => {
+        if (!currentGame.isActive || currentGame.profit <= 0) return;
+        
+        const winAmount = currentGame.bet + currentGame.profit;
+        db.ref('users/' + currentUser.uid).update({ 
+            totalBalance: userData.totalBalance + winAmount,
+            totalEarnings: (userData.totalEarnings || 0) + currentGame.profit
         });
-    </script>
+
+        currentGame.isActive = false;
+        confetti({ particleCount: 200, spread: 180, origin: { y: 0.6 }, scalar: 1.2, ticks: 400,
+            shapes: ['text'], shapeOptions: { text: { value: ['💸'] } }
+        });
+        showPopup('YOU WIN!', `You won ₹${currentGame.profit.toFixed(2)}`, () => showContent('home-content'));
+    });
+
+    // === PROFILE PAGE & SUB-PAGES LOGIC ===
+    document.getElementById('profile-content').addEventListener('click', e => {
+        const actionBtn = e.target.closest('.action-btn[data-page]');
+        if (actionBtn) showProfilePage(actionBtn.dataset.page);
+        if (e.target.closest('.back-btn')) showProfilePage('profile-main-page');
+    });
+
+    document.getElementById('edit-profile-pic-btn').addEventListener('click', () => popups.profilePic.style.display = 'flex');
+    document.querySelectorAll('.profile-choice').forEach(img => {
+        img.addEventListener('click', () => {
+            db.ref('users/' + currentUser.uid).update({ profileImageUrl: img.src })
+            .then(() => {
+                popups.profilePic.style.display = 'none';
+                showPopup('Success', 'Profile picture updated!');
+            });
+        });
+    });
+
+    document.getElementById('open-terms-link').addEventListener('click', () => {
+        popups.terms.style.display = 'flex';
+    });
+    document.getElementById('close-terms-btn').addEventListener('click', () => {
+        popups.terms.style.display = 'none';
+    });
+
+    document.getElementById('save-username-btn').addEventListener('click', () => {
+        const newUsername = document.getElementById('edit-username').value.trim();
+        if (newUsername.length < 3) return showPopup('Error', 'Username must be at least 3 characters.');
+        db.ref('users/' + currentUser.uid).update({ username: newUsername })
+        .then(() => showPopup('Success', 'Username updated!'));
+    });
+    
+    document.getElementById('change-password-btn').addEventListener('click', () => showPopup('Info', 'Password change feature is complex. This is a placeholder for now.'));
+    document.getElementById('logout-btn').addEventListener('click', () => showPopup('Logout', 'Are you sure you want to log out?', () => auth.signOut()));
+    document.getElementById('copy-referral-btn').addEventListener('click', () => {
+        const code = document.getElementById('referral-code-display');
+        navigator.clipboard.writeText(code.value).then(() => showPopup('Copied!', 'Referral code copied to clipboard.'));
+    });
+
+    // === DYNAMIC DEPOSIT SYSTEM (MODIFIED: ALWAYS SHOW DUMMY QR) ===
+    let depositTimerInterval;
+    let pendingDepositData = null;
+
+    document.getElementById('request-deposit-btn').addEventListener('click', () => {
+        const termsChecked = document.getElementById('terms-checkbox').checked;
+        if (!termsChecked) {
+            return showPopup('Error', 'Please accept the Terms & Conditions to proceed.');
+        }
+
+        const amount = Number(document.getElementById('deposit-amount').value);
+        const upiId = document.getElementById('deposit-upi').value.trim();
+        // Capture Referral Code
+        const referralCodeUsed = document.getElementById('deposit-referral').value.trim();
+
+        if (!amount || !upiId) return showPopup('Error', 'Please fill amount and UPI ID.');
+        if (amount < 200) return showPopup('Error', 'Minimum deposit amount is ₹200.');
+
+        // === FIXED DUMMY UPI ID (admin cannot change) ===
+        let adminUpi = '9234799016@fam'; 
+            
+        // Create Dynamic UPI QR Code URL with dummy UPI
+        const upiString = `upi://pay?pa=${adminUpi}&pn=Admin&am=${amount}&cu=INR`;
+        const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiString)}`;
+        
+        document.getElementById('dynamic-qr-container').innerHTML = `<img src="${qrUrl}" alt="QR Code" style="border-radius: 10px;">`;
+        
+        pendingDepositData = {
+            userId: currentUser.uid, 
+            email: currentUser.email, 
+            amount: amount, 
+            upiId: upiId,
+            referralCodeUsed: referralCodeUsed, 
+            isFirstDeposit: userData.hasDeposited === false,
+            bonusApplied: referralCodeUsed ? 500 : 0, 
+            depositType: referralCodeUsed ? 'Referral Bonus' : 'Regular',
+            timestamp: firebase.database.ServerValue.TIMESTAMP, 
+            status: 'pending'
+        };
+
+        document.getElementById('deposit-qr-popup').style.display = 'flex';
+        startDepositTimer(180); // Start 3-minute timer (180 seconds)
+    });
+
+    function startDepositTimer(duration) {
+        let timer = duration;
+        const display = document.getElementById('deposit-timer');
+        clearInterval(depositTimerInterval);
+        
+        depositTimerInterval = setInterval(function () {
+            let minutes = parseInt(timer / 60, 10);
+            let seconds = parseInt(timer % 60, 10);
+
+            minutes = minutes < 10 ? "0" + minutes : minutes;
+            seconds = seconds < 10 ? "0" + seconds : seconds;
+
+            display.textContent = minutes + ":" + seconds;
+
+            if (--timer < 0) {
+                closeDepositPopup();
+                showPopup('Timeout', 'Payment time expired. Please try again.');
+            }
+        }, 1000);
+    }
+
+    window.closeDepositPopup = function() {
+        clearInterval(depositTimerInterval);
+        document.getElementById('deposit-qr-popup').style.display = 'none';
+        pendingDepositData = null;
+    };
+
+    document.getElementById('submit-deposit-payment-btn').addEventListener('click', () => {
+        if (pendingDepositData) {
+            db.ref('requests/deposits').push(pendingDepositData).then(() => {
+                closeDepositPopup();
+                showPopup('Success', 'Congratulation your request has been send to admin to approve your request please wait approx 10 minute', () => showProfilePage('profile-main-page'));
+            });
+        }
+    });
+
+    // === WITHDRAWAL LOGIC ===
+    document.getElementById('request-withdrawal-btn').addEventListener('click', () => {
+        const source = document.getElementById('withdraw-source').value;
+        const amount = Number(document.getElementById('withdraw-amount').value);
+        const upiId = document.getElementById('withdraw-upi').value.trim();
+        
+        if (amount <= 0 || !upiId) {
+            return showPopup('Error', 'Please enter a valid amount and UPI ID.');
+        }
+
+        if (source === 'balance') {
+            if (amount > userData.totalBalance) {
+                return showPopup('Error', 'Insufficient total balance for this withdrawal.');
+            }
+        } else if (source === 'referral') {
+            if (amount > userData.referralCoin) {
+                return showPopup('Error', 'Insufficient referral coins for this withdrawal.');
+            }
+        }
+
+        const minWithdrawal = 500;
+        if (amount < minWithdrawal) {
+             return showPopup('Error', `Minimum withdrawal is ₹${minWithdrawal}.`);
+        }
+
+        const reqData = {
+            userId: currentUser.uid,
+            email: currentUser.email,
+            amount: amount,
+            upiId: upiId,
+            source: source,
+            timestamp: firebase.database.ServerValue.TIMESTAMP,
+            status: 'pending'
+        };
+
+        db.ref('requests/withdrawals').push(reqData).then(() => {
+            showPopup('Request Sent', 'Your withdrawal request has been sent for approval. It will be processed soon.', () => showProfilePage('profile-main-page'));
+        }).catch(err => {
+            showPopup('Error', `Could not send request: ${err.message}`);
+        });
+    });
+
+    // Withdrawal History Tab Logic
+    document.querySelector('.withdrawal-tabs').addEventListener('click', (e) => {
+        if (e.target.matches('.tab-btn')) {
+            const tabId = e.target.dataset.tab;
+            document.querySelectorAll('.withdrawal-tabs .tab-btn, #withdrawal-page .tab-content').forEach(el => el.classList.remove('active'));
+            e.target.classList.add('active');
+            document.getElementById(tabId).classList.add('active');
+            if (tabId === 'history-tab') {
+                loadWithdrawalHistory();
+            }
+        }
+    });
+
+    const loadWithdrawalHistory = () => {
+        const list = document.getElementById('withdrawal-history-list');
+        list.innerHTML = '<p>Loading history...</p>';
+        db.ref('requests/withdrawals').orderByChild('userId').equalTo(currentUser.uid).on('value', snapshot => {
+            if (!snapshot.exists()) {
+                list.innerHTML = '<p>No withdrawal history found.</p>';
+                return;
+            }
+            list.innerHTML = '';
+            let requests = [];
+            snapshot.forEach(child => {
+                requests.push(child.val());
+            });
+            requests.sort((a,b) => b.timestamp - a.timestamp);
+
+            requests.forEach(req => {
+                const item = document.createElement('div');
+                item.style.borderBottom = '1px solid #444'; item.style.padding = '10px 0';
+                const statusColor = req.status === 'approved' ? 'var(--success-color)' : (req.status === 'rejected' ? 'var(--danger-color)' : '#fff');
+                // DATE TIME REMOVED HERE
+                item.innerHTML = `
+                    <p><strong>Amount:</strong> ₹${req.amount} (${req.source})</p>
+                    <p><strong>Status:</strong> <span style="font-weight:bold; color:${statusColor}; text-transform:capitalize;">${req.status}</span></p>
+                `;
+                list.appendChild(item);
+            });
+        });
+    };
+
+});
+// =================== SCRIPT END ===================
+</script>
 </body>
 </html>
